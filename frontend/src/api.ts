@@ -1300,6 +1300,7 @@ export interface OaOrderEventRow {
   operator_name: string | null;
   type_label: string;
   result_label: string | null;
+  cc_users: { userid: string; name: string }[];
 }
 
 export interface OaOrderDetail {

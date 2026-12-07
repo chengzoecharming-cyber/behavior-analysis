@@ -104,17 +104,26 @@ export async function getOaOrderDetail(id: number) {
     [id]
   );
 
-  // 操作事件时间线（对齐钉钉审批记录）：操作人 userid → 姓名解析（users 优先，兜底 dingtalk_users）
+  // 操作事件时间线（对齐钉钉审批记录）：带 raw 以解析抄送人（ccUserIds）
   const eventsRes = await pool.query(
     `SELECT node_name, operation_type, operation_result, operator_userid,
-            operation_time, remark
+            operation_time, remark, raw
      FROM oa_order_events
      WHERE process_instance_id = $1
      ORDER BY operation_time ASC NULLS LAST, id ASC`,
     [order.process_instance_id]
   );
 
-  const userids = [...new Set(eventsRes.rows.map((e: any) => e.operator_userid).filter(Boolean))];
+  // 收集所有需解析姓名的 userid：操作人 + 抄送人
+  const ccUserids = eventsRes.rows.flatMap((e: any) =>
+    e.operation_type === "PROCESS_CC" && Array.isArray(e.raw?.ccUserIds) ? e.raw.ccUserIds : []
+  );
+  const userids = [
+    ...new Set([
+      ...eventsRes.rows.map((e: any) => e.operator_userid).filter(Boolean),
+      ...ccUserids.filter(Boolean),
+    ]),
+  ];
   let nameMap = new Map<string, string>();
   if (userids.length) {
     const namesRes = await pool.query(
@@ -130,12 +139,20 @@ export async function getOaOrderDetail(id: number) {
     }
   }
 
-  const events = eventsRes.rows.map((e: any) => ({
-    ...e,
-    operator_name: e.operator_userid ? nameMap.get(e.operator_userid) || e.operator_userid : null,
-    type_label: OPERATION_TYPE_LABELS[e.operation_type] || e.operation_type,
-    result_label: e.operation_result === "AGREE" ? "同意" : e.operation_result === "REFUSE" ? "拒绝" : null,
-  }));
+  const events = eventsRes.rows.map((e: any) => {
+    const { raw, ...rest } = e;
+    const ccUsers =
+      e.operation_type === "PROCESS_CC" && Array.isArray(raw?.ccUserIds)
+        ? raw.ccUserIds.map((uid: string) => ({ userid: uid, name: nameMap.get(uid) || uid }))
+        : [];
+    return {
+      ...rest,
+      operator_name: e.operator_userid ? nameMap.get(e.operator_userid) || e.operator_userid : null,
+      type_label: OPERATION_TYPE_LABELS[e.operation_type] || e.operation_type,
+      result_label: e.operation_result === "AGREE" ? "已同意" : e.operation_result === "REFUSE" ? "已拒绝" : null,
+      cc_users: ccUsers,
+    };
+  });
 
   return { order, items: itemsRes.rows, events };
 }
@@ -170,7 +187,7 @@ export async function listOaOrderOriginators() {
   return [...deptMap.values()];
 }
 
-// ============ 导出（对齐钉钉表单字段，无分析产物）============
+// ============ 导出（对齐钉钉后台导出样式：原表单字段标签，无分析产物）============
 
 const OA_STATUS_LABELS: Record<string, string> = {
   COMPLETED: "已完结",
@@ -182,13 +199,15 @@ export async function exportOaOrders(q: Omit<OaOrderListQuery, "offset" | "limit
   const where = buildWhere(q);
   const whereSql = where.sql.length ? `WHERE ${where.sql.join(" AND ")}` : "";
   const res = await pool.query(
-    `SELECT o.id, o.order_type, o.business_id, o.customer_name_raw,
-            o.agent_name_raw, o.contract_no_raw, o.contract_nos, o.contract_entity,
-            o.factory_region, o.demand_type, o.radio_module_removed, o.order_note,
-            o.agent_delivery_progress, o.custom_review_ref, o.delivery_address_raw,
+    `SELECT o.id, o.order_type, o.business_id, o.process_instance_id,
+            o.customer_name_raw, o.agent_name_raw, o.factory_region,
+            o.contract_entity, o.contract_no_raw, o.contract_nos,
+            o.agent_delivery_progress, o.order_note, o.demand_type,
+            o.radio_module_removed, o.delivery_address_raw,
             o.logistics_note, o.installer_name, o.delivery_date, o.delivery_service_note,
             o.oa_status, o.oa_result,
-            o.originator_name, o.originator_dept, o.oa_create_time, o.oa_finish_time,
+            o.originator_userid, o.originator_name, o.originator_dept,
+            o.oa_create_time, o.oa_finish_time,
             ARRAY_AGG(json_build_object('category', i.product_category, 'quantity', i.quantity))
               FILTER (WHERE i.id IS NOT NULL) AS items
      FROM oa_orders o
@@ -207,32 +226,36 @@ export async function exportOaOrders(q: Omit<OaOrderListQuery, "offset" | "limit
     return d.toISOString().slice(0, 16).replace("T", " ");
   };
 
-  return res.rows.map((r: any) => ({
-    审批编号: r.business_id || "",
-    订单类型: r.order_type === "agent" ? "代理商订单" : "普通订单",
-    客户名称: r.customer_name_raw || "",
-    代理商名称: r.agent_name_raw || "",
-    合同编号: Array.isArray(r.contract_nos) && r.contract_nos.length ? r.contract_nos.join(", ") : r.contract_no_raw || "",
-    签约主体: r.contract_entity || "",
-    厂区区域: r.factory_region || "",
-    需求类型: r.demand_type || "",
-    是否拆除无线模块: r.radio_module_removed || "",
-    需求产品: Array.isArray(r.items)
-      ? r.items.map((it: any) => `${it.category || "?"}×${it.quantity ?? "?"}`).join("；")
-      : "",
-    订单备注: r.order_note || "",
-    代理商发货进度: r.agent_delivery_progress || "",
-    关联自定义审核: r.custom_review_ref || "",
-    收货地址: r.delivery_address_raw || "",
-    物流信息: r.logistics_note || "",
-    安装负责人: r.installer_name || "",
-    交付日期: r.delivery_date || "",
-    交付服务说明: r.delivery_service_note || "",
-    审批状态: OA_STATUS_LABELS[r.oa_status] || r.oa_status,
-    审批结果: r.oa_result === "agree" ? "通过" : r.oa_result === "refuse" ? "拒绝" : r.oa_result || "",
-    申请人: r.originator_name || "",
-    申请部门: r.originator_dept || "",
-    创建时间: bj(r.oa_create_time),
-    完结时间: bj(r.oa_finish_time),
-  }));
+  return res.rows.map((r: any, idx: number) => {
+    const items: any[] = Array.isArray(r.items) ? r.items : [];
+    return {
+      序号: idx + 1,
+      审批编号: r.business_id || "",
+      审批结果: r.oa_result === "agree" ? "同意" : r.oa_result === "refuse" ? "拒绝" : "",
+      审批状态: OA_STATUS_LABELS[r.oa_status] || r.oa_status,
+      发起时间: bj(r.oa_create_time),
+      完成时间: bj(r.oa_finish_time),
+      发起人UserID: r.originator_userid || "",
+      发起人姓名: r.originator_name || "",
+      发起人部门: r.originator_dept || "",
+      客户名称: r.customer_name_raw || "",
+      要发货的代理商名称: r.agent_name_raw || "",
+      客户工厂所属地区: r.factory_region || "",
+      签约主体: r.contract_entity || "",
+      代理商合同发货进度: r.agent_delivery_progress || "",
+      合同编号: Array.isArray(r.contract_nos) && r.contract_nos.length
+        ? r.contract_nos.join(", ")
+        : r.contract_no_raw || "",
+      订单说明: r.order_note || "",
+      "需求类型(选错会耽误执行)": r.demand_type || "",
+      "是否去掉4G、WIFI、蓝牙模块": r.radio_module_removed || "",
+      产品分类: items.map((it: any) => it.category || "").join("\n"),
+      产品数量: items.map((it: any) => (it.quantity ?? "")).join("\n"),
+      "收货地址联系人（业务）": r.delivery_address_raw || "",
+      "物流信息（彭玉林/郭磊）": r.logistics_note || "",
+      安装调试交付人员: r.installer_name || "",
+      交付日期: r.delivery_date || "",
+      "交付服务情况（服务）": r.delivery_service_note || "",
+    };
+  });
 }
