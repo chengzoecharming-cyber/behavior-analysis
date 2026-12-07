@@ -12,6 +12,8 @@ export interface OaOrderListQuery {
   keyword?: string;
   orderType?: "direct" | "agent";
   oaStatus?: string;
+  /** 申请人（originator_name 精确匹配，来自 originators 级联选项） */
+  originator?: string;
   start?: string; // YYYY-MM-DD，北京时间
   end?: string;
   offset: number;
@@ -46,6 +48,7 @@ function buildWhere(q: Omit<OaOrderListQuery, "offset" | "limit">): WhereClause 
 
   if (q.orderType) sql.push(`o.order_type = ${push(q.orderType)}`);
   if (q.oaStatus) sql.push(`o.oa_status = ${push(q.oaStatus)}`);
+  if (q.originator) sql.push(`o.originator_name = ${push(q.originator)}`);
   if (q.start) sql.push(`o.oa_create_time >= (${push(q.start)}::timestamp AT TIME ZONE 'Asia/Shanghai')`);
   // 结束日期取当天 23:59:59（北京时间）
   if (q.end) sql.push(`o.oa_create_time < ((${push(q.end)}::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')`);
@@ -101,7 +104,7 @@ export async function getOaOrderDetail(id: number) {
     [id]
   );
 
-  // 操作事件时间线（对齐钉钉审批记录）
+  // 操作事件时间线（对齐钉钉审批记录）：操作人 userid → 姓名解析（users 优先，兜底 dingtalk_users）
   const eventsRes = await pool.query(
     `SELECT node_name, operation_type, operation_result, operator_userid,
             operation_time, remark
@@ -111,7 +114,60 @@ export async function getOaOrderDetail(id: number) {
     [order.process_instance_id]
   );
 
-  return { order, items: itemsRes.rows, events: eventsRes.rows };
+  const userids = [...new Set(eventsRes.rows.map((e: any) => e.operator_userid).filter(Boolean))];
+  let nameMap = new Map<string, string>();
+  if (userids.length) {
+    const namesRes = await pool.query(
+      `SELECT userid, name FROM (
+         SELECT user_id AS userid, user_name AS name FROM users WHERE user_id = ANY($1)
+         UNION
+         SELECT userid, name FROM dingtalk_users WHERE userid = ANY($1)
+       ) t`,
+      [userids]
+    );
+    for (const r of namesRes.rows) {
+      if (r.name && !nameMap.has(r.userid)) nameMap.set(r.userid, r.name);
+    }
+  }
+
+  const events = eventsRes.rows.map((e: any) => ({
+    ...e,
+    operator_name: e.operator_userid ? nameMap.get(e.operator_userid) || e.operator_userid : null,
+    type_label: OPERATION_TYPE_LABELS[e.operation_type] || e.operation_type,
+    result_label: e.operation_result === "AGREE" ? "同意" : e.operation_result === "REFUSE" ? "拒绝" : null,
+  }));
+
+  return { order, items: itemsRes.rows, events };
+}
+
+const OPERATION_TYPE_LABELS: Record<string, string> = {
+  START_PROCESS_INSTANCE: "提交申请",
+  EXECUTE_TASK_NORMAL: "审批任务",
+  TERMINATE_PROCESS_INSTANCE: "撤销审批",
+  ADD_REMARK: "评论",
+  REDIRECT_TASK: "转交任务",
+  REDIRECT_PROCESS: "流程跳转",
+  APPEND_TASK_BEFORE: "前加签",
+  APPEND_TASK_AFTER: "后加签",
+  PROCESS_CC: "抄送",
+};
+
+/** 申请人级联选项：申请部门 → 申请人（来自 oa_orders 实际数据） */
+export async function listOaOrderOriginators() {
+  const res = await pool.query(
+    `SELECT originator_dept, originator_name, COUNT(*)::int AS cnt
+     FROM oa_orders
+     WHERE originator_name IS NOT NULL AND originator_name <> ''
+     GROUP BY originator_dept, originator_name
+     ORDER BY originator_dept, cnt DESC`
+  );
+  const deptMap = new Map<string, { dept: string; names: string[] }>();
+  for (const r of res.rows) {
+    const dept = r.originator_dept || "未填写部门";
+    if (!deptMap.has(dept)) deptMap.set(dept, { dept, names: [] });
+    deptMap.get(dept)!.names.push(r.originator_name);
+  }
+  return [...deptMap.values()];
 }
 
 // ============ 导出（对齐钉钉表单字段，无分析产物）============

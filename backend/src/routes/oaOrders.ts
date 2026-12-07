@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import * as XLSX from "xlsx";
 import { authMiddleware, AuthRequest, requireRole } from "../services/auth";
-import { listOaOrders, getOaOrderDetail, exportOaOrders } from "../services/oaOrderDirectory";
+import { listOaOrders, getOaOrderDetail, exportOaOrders, listOaOrderOriginators } from "../services/oaOrderDirectory";
 
 const router = Router();
 
@@ -21,6 +21,7 @@ function parseListQuery(req: AuthRequest) {
       | "agent"
       | undefined,
     oaStatus: String(req.query.oa_status || "") || undefined,
+    originator: String(req.query.originator || "") || undefined,
     start: String(req.query.start || "") || undefined,
     end: String(req.query.end || "") || undefined,
     page,
@@ -60,6 +61,16 @@ router.get("/export", authMiddleware, requireRole("admin"), async (req: AuthRequ
   } catch (err) {
     console.error("oa-orders export error:", err);
     res.status(500).json({ error: "Export failed" });
+  }
+});
+
+// GET /oa-orders/originators —— 申请人级联选项（申请部门 → 申请人）
+router.get("/originators", authMiddleware, requireRole("admin"), async (_req: AuthRequest, res: Response) => {
+  try {
+    res.json(await listOaOrderOriginators());
+  } catch (err) {
+    console.error("oa-orders originators error:", err);
+    res.status(500).json({ error: "Database error" });
   }
 });
 

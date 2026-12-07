@@ -1237,6 +1237,7 @@ export interface OaOrderListQuery {
   keyword?: string;
   order_type?: "direct" | "agent" | "";
   oa_status?: string;
+  originator?: string;
   start?: string;
   end?: string;
   page: number;
@@ -1248,6 +1249,7 @@ function buildOaOrderParams(q: Omit<OaOrderListQuery, "page" | "pageSize">) {
     keyword: q.keyword || undefined,
     order_type: q.order_type || undefined,
     oa_status: q.oa_status || undefined,
+    originator: q.originator || undefined,
     start: q.start || undefined,
     end: q.end || undefined,
   };
@@ -1295,6 +1297,9 @@ export interface OaOrderEventRow {
   operator_userid: string | null;
   operation_time: string | null;
   remark: string | null;
+  operator_name: string | null;
+  type_label: string;
+  result_label: string | null;
 }
 
 export interface OaOrderDetail {
@@ -1308,5 +1313,16 @@ export interface OaOrderDetail {
 
 export async function fetchOaOrderDetail(id: number): Promise<OaOrderDetail> {
   const res = await api.get(`/oa-orders/${id}`);
+  return res.data;
+}
+
+
+export interface OaOrderOriginatorOption {
+  dept: string;
+  names: string[];
+}
+
+export async function fetchOaOrderOriginators(): Promise<OaOrderOriginatorOption[]> {
+  const res = await api.get("/oa-orders/originators");
   return res.data;
 }

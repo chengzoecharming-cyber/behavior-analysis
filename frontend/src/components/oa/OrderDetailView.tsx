@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, Descriptions, Empty, Spin, Table, Tag, Timeline, Typography } from "@douyinfe/semi-ui";
+import { Card, Descriptions, Empty, Image, Spin, Table, Tag, Timeline, Typography } from "@douyinfe/semi-ui";
 import { fetchOaOrderDetail, OaOrderDetail, OaOrderEventRow } from "../../api";
 
 const { Text } = Typography;
@@ -20,31 +20,50 @@ function fmtTime(t: string | null | undefined): string {
   return d.toISOString().slice(0, 16).replace("T", " ");
 }
 
-/** 附件字段防御性渲染：可能是 [{name,url}] / 字符串数组 / 原始字符串 */
+/** 统一总结字段样式：常规字号，不要默认的大字号 */
+const descValueStyle: React.CSSProperties = { fontSize: 13, fontWeight: 400 };
+
+/** 附件字段渲染：
+ * - URL 数组（服务交付图片等）：直接展示缩略图，点击看原图；
+ * - 对象数组（合同/需求/验收附件，钉钉只存 fileId）：显示文件名，
+ *   下载需走「在钉钉中打开」进原审批单。 */
 function renderAttachments(value: any): JSX.Element {
-  if (!value) return <Text type="tertiary">-</Text>;
-  let arr: any[] = [];
-  if (Array.isArray(value)) arr = value;
-  else if (typeof value === "string") return <Text>{value}</Text>;
-  else return <Text>{JSON.stringify(value)}</Text>;
-  if (!arr.length) return <Text type="tertiary">-</Text>;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      {arr.map((f, i) => {
-        const name = typeof f === "string" ? f : f?.name || f?.fileName || `附件 ${i + 1}`;
-        const url = typeof f === "object" ? f?.url : undefined;
-        return url ? (
-          <a key={i} href={url} target="_blank" rel="noreferrer">{name}</a>
-        ) : (
-          <Text key={i}>{name}</Text>
-        );
-      })}
-    </div>
-  );
+  if (!value) return <Text type="tertiary" style={descValueStyle}>-</Text>;
+  if (Array.isArray(value) && value.length) {
+    const first = value[0];
+    if (typeof first === "string") {
+      // 图片 URL 数组
+      return (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {value.map((url: string, i: number) => (
+            <Image key={i} src={url} width={72} height={72} style={{ borderRadius: 4 }} />
+          ))}
+        </div>
+      );
+    }
+    // 附件对象数组：只有 fileId/spaceId/fileName，没有可直接下载的 URL
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        {value.map((f: any, i: number) => (
+          <Text key={i} style={descValueStyle}>
+            {f?.fileName || f?.name || `附件 ${i + 1}`}
+            {f?.fileSize ? `（${(f.fileSize / 1024).toFixed(0)} KB）` : ""}
+          </Text>
+        ))}
+        <Text type="tertiary" size="small">钉钉附件需点击「在钉钉中打开」后下载</Text>
+      </div>
+    );
+  }
+  if (typeof value === "string") return <Text style={descValueStyle}>{value}</Text>;
+  return <Text style={descValueStyle}>{JSON.stringify(value)}</Text>;
 }
 
 function FieldRow({ label, children }: { label: string; children: JSX.Element | string | null | undefined }) {
-  return <Descriptions.Item itemKey={label}>{children || "-"}</Descriptions.Item>;
+  return (
+    <Descriptions.Item itemKey={label}>
+      {typeof children === "string" || !children ? <Text style={descValueStyle}>{children || "-"}</Text> : children}
+    </Descriptions.Item>
+  );
 }
 
 /**
@@ -80,6 +99,7 @@ export default function OrderDetailView({ id }: { id: number }) {
   }
 
   const o = detail.order;
+  const dingtalkUrl = `https://aflow.dingtalk.com/dingtalk/web/home/pc?procsInstanceId=${encodeURIComponent(o.process_instance_id)}`;
 
   const itemColumns = [
     { title: "行号", dataIndex: "row_number", width: 70 },
@@ -97,22 +117,37 @@ export default function OrderDetailView({ id }: { id: number }) {
 
   return (
     <div style={{ padding: 16, background: "#fff" }}>
-      {/* 总结性字段：对齐钉钉审批详情页头 */}
+      {/* 总结性字段：常规字号展示 */}
       <Card style={{ marginBottom: 16 }}>
         <Descriptions align="left" row>
-          <Descriptions.Item itemKey="审批编号">{o.business_id || "-"}</Descriptions.Item>
+          <Descriptions.Item itemKey="审批编号">
+            <Text style={descValueStyle}>{o.business_id || "-"}</Text>
+          </Descriptions.Item>
           <Descriptions.Item itemKey="审批状态">{renderOaStatus(o.oa_status, o.oa_result)}</Descriptions.Item>
-          <Descriptions.Item itemKey="申请人">{o.originator_name || "-"}</Descriptions.Item>
-          <Descriptions.Item itemKey="申请部门">{o.originator_dept || "-"}</Descriptions.Item>
-          <Descriptions.Item itemKey="创建时间">{fmtTime(o.oa_create_time)}</Descriptions.Item>
-          <Descriptions.Item itemKey="完结时间">{fmtTime(o.oa_finish_time)}</Descriptions.Item>
+          <Descriptions.Item itemKey="申请人">
+            <Text style={descValueStyle}>{o.originator_name || "-"}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item itemKey="申请部门">
+            <Text style={descValueStyle}>{o.originator_dept || "-"}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item itemKey="创建时间">
+            <Text style={descValueStyle}>{fmtTime(o.oa_create_time)}</Text>
+          </Descriptions.Item>
+          <Descriptions.Item itemKey="完结时间">
+            <Text style={descValueStyle}>{fmtTime(o.oa_finish_time)}</Text>
+          </Descriptions.Item>
         </Descriptions>
+        <div style={{ marginTop: 8 }}>
+          <a href={dingtalkUrl} target="_blank" rel="noreferrer" style={{ color: "var(--semi-color-primary)" }}>
+            在钉钉中打开（可下载附件）→
+          </a>
+        </div>
       </Card>
 
       {/* 表单内容：按钉钉原表单字段顺序 */}
       <Card title="表单内容" style={{ marginBottom: 16 }}>
         <Descriptions align="left">
-          <FieldRow label="客户名称">{o.customer_name_raw || "-"}</FieldRow>
+          <FieldRow label="客户名称">{o.customer_name_raw}</FieldRow>
           {o.agent_name_raw && <FieldRow label="要发货的代理商名称">{o.agent_name_raw}</FieldRow>}
           <FieldRow label="合同编号">
             {Array.isArray(o.contract_nos) && o.contract_nos.length
@@ -120,7 +155,11 @@ export default function OrderDetailView({ id }: { id: number }) {
               : o.contract_no_raw || "-"}
           </FieldRow>
           {o.contract_entity && <FieldRow label="签约主体">{o.contract_entity}</FieldRow>}
-          <FieldRow label="厂区区域">{o.factory_region}</FieldRow>
+          {o.factory_region && (
+            <Descriptions.Item itemKey="厂区区域">
+              <Tag color="cyan">{o.factory_region}</Tag>
+            </Descriptions.Item>
+          )}
           <FieldRow label="需求类型">{o.demand_type}</FieldRow>
           <FieldRow label="是否拆除无线模块">{o.radio_module_removed}</FieldRow>
           <FieldRow label="订单备注">{o.order_note}</FieldRow>
@@ -144,7 +183,7 @@ export default function OrderDetailView({ id }: { id: number }) {
 
         {/* 需求产品子表 */}
         <div style={{ marginTop: 16 }}>
-          <Text strong>需求产品（{detail.items.length} 行）</Text>
+          <Text strong style={descValueStyle}>需求产品（{detail.items.length} 行）</Text>
           <Table
             style={{ marginTop: 8 }}
             columns={itemColumns}
@@ -155,7 +194,7 @@ export default function OrderDetailView({ id }: { id: number }) {
         </div>
       </Card>
 
-      {/* 审批记录：对齐钉钉审批动态 */}
+      {/* 审批记录：对齐钉钉审批动态（节点名 + 友好操作 + 操作人姓名） */}
       <Card title={`审批记录（${detail.events.length} 条）`}>
         {detail.events.length === 0 ? (
           <Empty description="暂无审批记录（历史回拉窗口外的单可能未同步事件）" />
@@ -163,13 +202,15 @@ export default function OrderDetailView({ id }: { id: number }) {
           <Timeline mode="left">
             {detail.events.map((e: OaOrderEventRow, i: number) => (
               <Timeline.Item key={i} time={fmtTime(e.operation_time)}>
-                <Text strong>{e.node_name || e.operation_type}</Text>
+                <Text strong style={descValueStyle}>
+                  {e.node_name || e.type_label}
+                  {e.result_label ? ` · ${e.result_label}` : ""}
+                </Text>
                 <div style={{ fontSize: 12, color: "var(--semi-color-text-2)" }}>
-                  {e.operation_type}
-                  {e.operation_result ? ` / ${e.operation_result}` : ""}
-                  {e.operator_userid ? ` · ${e.operator_userid}` : ""}
+                  {e.type_label}
+                  {e.operator_name ? ` · ${e.operator_name}` : ""}
                 </div>
-                {e.remark && <div style={{ fontSize: 12, marginTop: 4 }}>{e.remark}</div>}
+                {e.remark && <div style={{ fontSize: 13, marginTop: 4 }}>{e.remark}</div>}
               </Timeline.Item>
             ))}
           </Timeline>
