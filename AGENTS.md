@@ -121,7 +121,7 @@ map/
 │   │   │   ├── CustomersPage.tsx         # 客户库列表（admin-only，Semi，白底）：搜索/筛选/分页 + CRM 快照日期
 │   │   │   ├── CustomerDetailPage.tsx    # 客户判断详情（admin-only）：左侧关键判断/跟进×拜访×订单链路/动态时间线，右侧 Basic Info/联系人/原始 CRM 字段
 │   │   │   ├── OrdersPage.tsx            # 订单执行列表（admin-only，Semi 白底）：审批编号第一列（主题色可点击）开 SideSheet 抽屉详情（标题=审批编号）；回车即搜、选择器 showClear 无「全部」项、本周/近两周/近三周/近30天 快捷范围、部门→申请人级联、导出 Excel
-│   │   │   ├── OrderDetailPage.tsx       # 订单执行独立详情页（admin-only）：薄壳，内容复用 components/oa/OrderDetailView（常规字号总结字段 + 「在钉钉中打开」链接（procsInstanceId 深链，附件只能在此下载，钉钉只存 fileId 无直接 URL）+ 按钉钉原表单顺序的表单内容 + 需求产品子表 + 服务交付图片缩略图（static.dingtalk.com URL 可直接访问）+ 审批记录：node_name 取 showName、操作类型映射中文（提交申请/审批任务·同意/拒绝/撤销/评论/抄送等）、operator_userid 经 users∪dingtalk_users 解析姓名）
+│   │   │   ├── OrderDetailPage.tsx       # 订单执行独立详情页（admin-only）：薄壳，内容复用 components/oa/OrderDetailView——严格忠于钉钉原表单：图二竖排样式（灰色小标签在上+黑色值在下+原字段标签+需求产品灰色横条竖块）；「在钉钉中打开」深链下载附件（钉钉只存 fileId 无直接 URL）；服务交付附件缩略图（static.dingtalk.com URL 可直接访问）；审批记录图一样式（名字头像+同意绿勾/拒绝红叉角标+右对齐时间+（已同意）+灰色气泡评论+抄送人块含 cc 头像列表；钉钉无照片接口，头像为名字尾两字+稳定配色）
 │   │   │   └── MapPage.tsx
 │   │   └── components/         # 可复用组件
 │   │       ├── ErrorBoundary.tsx
@@ -510,8 +510,8 @@ AMAP_KEY=xxx docker-compose -f docker-compose.ghcr.yml up -d
 | GET | `/crm-customers` | 客户库列表（仅 admin）：keyword/customer_type/pool/owner/stage 筛选 + 分页，返回 list/total/snapshot_date/owner_options/stage_options |
 | GET | `/crm-customers/:id` | 客户判断详情（仅 admin）：customer 全字段（含 extra）+ contacts + follow_records + visits（归并匹配的实际拜访）+ insights 信号 + `orders: []`/`orders_status: "pending_oa_sync"`（OA 订单预留，无假数据） |
 | GET | `/oa-orders` | 订单执行列表（仅 admin，纯展示）：keyword/order_type/oa_status/start/end 筛选 + 分页，字段为钉钉表单原文 |
-| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行）：列与钉钉原表单字段一致（审批编号/订单类型/客户名称/代理商/合同号/签约主体/厂区区域/需求类型/拆模块/需求产品/订单备注/代理商发货进度/收货地址/物流/安装负责人/交付日期/交付服务说明/审批状态结果/申请人/创建完结时间），无分析产物 |
-| GET | `/oa-orders/:id` | 订单执行详情（仅 admin）：订单全字段 + oa_order_items 产品明细 + oa_order_events 审批记录时间线（milestones/match 字段保留在库里但页面不展示） |
+| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行）：列对齐钉钉后台导出样式（序号/审批编号/审批结果(同意/拒绝)/审批状态/发起时间/完成时间/发起人UserID/姓名/部门/客户名称/要发货的代理商名称/客户工厂所属地区/签约主体/代理商合同发货进度/合同编号/订单说明/需求类型(选错会耽误执行)/是否去掉4G、WIFI、蓝牙模块/产品分类(换行分隔)/产品数量/收货地址联系人（业务）/物流信息（彭玉林/郭磊）/安装调试交付人员/交付日期/交付服务情况（服务）），无分析产物 |
+| GET | `/oa-orders/:id` | 订单执行详情（仅 admin）：订单全字段 + oa_order_items 产品明细 + oa_order_events 审批记录（type_label/result_label 中文化、operator_name 姓名解析、PROCESS_CC 事件带 cc_users 抄送人数组，milestones/match 字段保留在库里但页面不展示） |
 | GET | `/oa-orders/originators` | 申请人级联选项（仅 admin）：申请部门 → 申请人，供列表 Cascader 筛选（originator 精确匹配 originator_name） |
 
 ### CRM 交叉匹配口径（cross / stuck 共用）
