@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Button, Card, Input, Select, Spin, Table, Tag, Typography, Toast, DatePicker } from "@douyinfe/semi-ui";
+import { Button, Card, Input, Select, Spin, Table, Tag, Toast, DatePicker, SideSheet } from "@douyinfe/semi-ui";
 import { IconSearch } from "@douyinfe/semi-icons";
 import { fetchOaOrders, downloadOaOrdersExport, OaOrderListItem } from "../api";
-
-const { Text } = Typography;
+import OrderDetailView from "../components/oa/OrderDetailView";
 
 const PAGE_SIZE = 20;
 
@@ -13,27 +11,15 @@ const ORDER_TYPE_LABELS: Record<string, string> = {
   agent: "代理商订单",
 };
 
-const OA_STATUS_LABELS: Record<string, string> = {
-  COMPLETED: "已完结",
-  RUNNING: "审批中",
-  TERMINATED: "已撤销",
-};
-
-const MATCH_STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  matched_by_verified_id: { label: "已确认", color: "green" },
-  matched_by_exact_name: { label: "名称匹配·待复核", color: "amber" },
-  ambiguous: { label: "候选歧义·待核查", color: "orange" },
-  unmatched: { label: "未匹配 CRM 客户", color: "red" },
-};
-
-// 语义红线：不出现「已交付/已成交」，delivered 是「交付资料较完整（待核实）」
-const DELIVERY_STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  unknown: { label: "未知", color: "grey" },
-  pending: { label: "已通过·无交付证据", color: "blue" },
-  shipped: { label: "已发货（物流文本）", color: "cyan" },
-  delivered: { label: "交付资料较完整（待核实）", color: "green" },
-  unverified: { label: "部分交付证据（待核实）", color: "amber" },
-};
+/** 对齐钉钉审批状态展示：审批中 / 已通过 / 已拒绝 / 已撤销，统一用 Tag */
+function renderOaStatus(status: string, result: string | null): JSX.Element {
+  if (status === "COMPLETED") {
+    return result === "refuse" ? <Tag color="red">已拒绝</Tag> : <Tag color="green">已通过</Tag>;
+  }
+  if (status === "RUNNING") return <Tag color="blue">审批中</Tag>;
+  if (status === "TERMINATED") return <Tag color="grey">已撤销</Tag>;
+  return <Tag>{status}</Tag>;
+}
 
 function fmtTime(t: string | null): string {
   if (!t) return "-";
@@ -42,7 +28,6 @@ function fmtTime(t: string | null): string {
 }
 
 export default function OrdersPage() {
-  const navigate = useNavigate();
   const [data, setData] = useState<{ total: number; list: OaOrderListItem[] } | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -50,10 +35,9 @@ export default function OrdersPage() {
   const [keywordInput, setKeywordInput] = useState("");
   const [orderType, setOrderType] = useState<"" | "direct" | "agent">("");
   const [oaStatus, setOaStatus] = useState("");
-  const [matchStatus, setMatchStatus] = useState("");
-  const [deliveryStatus, setDeliveryStatus] = useState("");
   const [dateRange, setDateRange] = useState<[Date | null, Date | null] | null>(null);
   const [page, setPage] = useState(1);
+  const [detailId, setDetailId] = useState<number | null>(null);
 
   const start = dateRange?.[0] ? dateRange[0].toISOString().slice(0, 10) : undefined;
   const end = dateRange?.[1] ? dateRange[1].toISOString().slice(0, 10) : undefined;
@@ -65,8 +49,6 @@ export default function OrdersPage() {
         keyword,
         order_type: orderType,
         oa_status: oaStatus,
-        match_status: matchStatus,
-        delivery_status: deliveryStatus,
         start,
         end,
         page,
@@ -78,7 +60,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [keyword, orderType, oaStatus, matchStatus, deliveryStatus, start, end, page]);
+  }, [keyword, orderType, oaStatus, start, end, page]);
 
   useEffect(() => {
     load();
@@ -92,15 +74,7 @@ export default function OrdersPage() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      await downloadOaOrdersExport({
-        keyword,
-        order_type: orderType,
-        oa_status: oaStatus,
-        match_status: matchStatus,
-        delivery_status: deliveryStatus,
-        start,
-        end,
-      });
+      await downloadOaOrdersExport({ keyword, order_type: orderType, oa_status: oaStatus, start, end });
       Toast.success("导出完成");
     } catch (err) {
       console.error("导出失败:", err);
@@ -112,11 +86,15 @@ export default function OrdersPage() {
 
   const columns = [
     {
-      title: "客户名称",
-      dataIndex: "customer_name",
-      render: (name: string | null, record: OaOrderListItem) => (
-        <a style={{ cursor: "pointer" }} onClick={() => navigate(`/orders/${record.id}`)}>
-          {name || "-"}
+      title: "审批编号",
+      dataIndex: "business_id",
+      width: 200,
+      render: (v: string | null, record: OaOrderListItem) => (
+        <a
+          style={{ color: "var(--semi-color-primary)", cursor: "pointer" }}
+          onClick={() => setDetailId(record.id)}
+        >
+          {v || "-"}
         </a>
       ),
     },
@@ -129,10 +107,15 @@ export default function OrdersPage() {
       ),
     },
     {
-      title: "审批编号",
-      dataIndex: "business_id",
-      width: 180,
-      render: (v: string | null) => <Text copyable={!!v}>{v || "-"}</Text>,
+      title: "客户名称",
+      dataIndex: "customer_name",
+      render: (v: string | null) => v || "-",
+    },
+    {
+      title: "代理商",
+      dataIndex: "agent_name",
+      width: 110,
+      render: (v: string | null) => v || "-",
     },
     {
       title: "合同编号",
@@ -140,32 +123,10 @@ export default function OrdersPage() {
       render: (v: string[]) => (Array.isArray(v) && v.length ? v.join(", ") : "-"),
     },
     {
-      title: "客户匹配",
-      dataIndex: "customer_match_status",
-      width: 150,
-      render: (s: string) => {
-        const m = MATCH_STATUS_LABELS[s];
-        return m ? <Tag color={m.color as any}>{m.label}</Tag> : s;
-      },
-    },
-    {
       title: "审批状态",
       dataIndex: "oa_status",
       width: 100,
-      render: (s: string, record: OaOrderListItem) => {
-        const label = OA_STATUS_LABELS[s] || s;
-        const result = record.oa_result === "agree" ? "·通过" : record.oa_result === "refuse" ? "·拒绝" : "";
-        return <Text>{label}{result}</Text>;
-      },
-    },
-    {
-      title: "交付状态",
-      dataIndex: "delivery_status",
-      width: 190,
-      render: (s: string) => {
-        const m = DELIVERY_STATUS_LABELS[s];
-        return m ? <Tag color={m.color as any}>{m.label}</Tag> : s;
-      },
+      render: (s: string, record: OaOrderListItem) => renderOaStatus(s, record.oa_result),
     },
     {
       title: "申请人",
@@ -187,7 +148,7 @@ export default function OrdersPage() {
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 16 }}>
           <Input
             prefix={<IconSearch />}
-            placeholder="客户名 / 代理商 / 合同号 / 审批编号 / 申请人"
+            placeholder="审批编号 / 客户名 / 代理商 / 合同号 / 申请人"
             value={keywordInput}
             onChange={(v) => setKeywordInput(v)}
             onEnterPress={() => resetPageAnd(() => setKeyword(keywordInput.trim()))}
@@ -215,35 +176,9 @@ export default function OrdersPage() {
             style={{ width: 130 }}
             optionList={[
               { label: "全部审批状态", value: "" },
-              { label: "已完结", value: "COMPLETED" },
               { label: "审批中", value: "RUNNING" },
+              { label: "已完结", value: "COMPLETED" },
               { label: "已撤销", value: "TERMINATED" },
-            ]}
-          />
-          <Select
-            placeholder="客户匹配"
-            value={matchStatus}
-            onChange={(v) => resetPageAnd(() => setMatchStatus(v as string))}
-            style={{ width: 190 }}
-            optionList={[
-              { label: "全部匹配状态", value: "" },
-              { label: "已确认（CRM ID 命中）", value: "matched_by_verified_id" },
-              { label: "名称匹配（待复核）", value: "matched_by_exact_name" },
-              { label: "候选歧义（待核查）", value: "ambiguous" },
-              { label: "未匹配 CRM 客户", value: "unmatched" },
-            ]}
-          />
-          <Select
-            placeholder="交付状态"
-            value={deliveryStatus}
-            onChange={(v) => resetPageAnd(() => setDeliveryStatus(v as string))}
-            style={{ width: 210 }}
-            optionList={[
-              { label: "全部交付状态", value: "" },
-              ...Object.entries(DELIVERY_STATUS_LABELS).map(([value, m]) => ({
-                label: m.label,
-                value,
-              })),
             ]}
           />
           <DatePicker
@@ -269,10 +204,17 @@ export default function OrdersPage() {
             }}
           />
         </Spin>
-        <Text type="tertiary" size="small">
-          数据来自 OA「订单执行 / 【代理商】订单执行」审批单同步（钉钉 listids 上限 365 天）。交付状态为保守推导：审批通过 ≠ 已发货，「交付资料较完整」仍需人工核实。
-        </Text>
       </Card>
+
+      <SideSheet
+        title={detailId ? "订单详情" : ""}
+        visible={detailId !== null}
+        onCancel={() => setDetailId(null)}
+        width={720}
+        bodyStyle={{ padding: 0 }}
+      >
+        {detailId !== null && <OrderDetailView id={detailId} />}
+      </SideSheet>
     </div>
   );
 }

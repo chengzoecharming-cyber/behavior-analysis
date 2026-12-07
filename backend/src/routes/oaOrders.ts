@@ -21,8 +21,6 @@ function parseListQuery(req: AuthRequest) {
       | "agent"
       | undefined,
     oaStatus: String(req.query.oa_status || "") || undefined,
-    matchStatus: String(req.query.match_status || "") || undefined,
-    deliveryStatus: String(req.query.delivery_status || "") || undefined,
     start: String(req.query.start || "") || undefined,
     end: String(req.query.end || "") || undefined,
     page,

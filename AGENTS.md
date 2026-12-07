@@ -80,7 +80,7 @@ map/
 │   │       ├── departmentAliasService.ts
 │   │       ├── crmCustomerDirectory.ts # 客户库列表/详情查询（PRD-007）：筛选分页、联系人/跟进名称桥接、visits 归并匹配拜访、派生判断信号
 │   │       ├── crmMcpClient.ts         # 探迹 CRM MCP 只读客户端（SSE 解析/游标分页/限流/record_ref 提取记录 ID，2026-10-23 接入，仅只读）
-│   │       ├── oaOrderDirectory.ts     # 订单执行展示查询（2026-12-07）：列表筛选分页、详情（订单+明细+事件时间线+里程碑）、导出 Excel 数据源（xlsx json_to_sheet，上限 10000 行）
+│   │       ├── oaOrderDirectory.ts     # 订单执行展示查询（2026-12-07，2026-12-07 v2 改为纯展示）：列表筛选分页、详情（订单+明细+审批记录）、导出 Excel 对齐钉钉表单原始字段（xlsx json_to_sheet，上限 10000 行，不含匹配/交付推导等分析产物）
 │   │       ├── orderExecutionParser.ts # OA 订单执行单解析器（普通/代理商两表单，relateId 解码 CRM instanceId，TableField 产品子表）
 │   │       ├── orderCustomerMatch.ts   # 订单→CRM 客户匹配状态机：verified_id / exact_name / ambiguous / unmatched，只升级不降级
 │   │       ├── orderSyncService.ts     # 订单独立同步管线（复用 listids/详情/raw_approvals；只进 oa_orders，不进 visits）
@@ -120,8 +120,8 @@ map/
 │   │   │   ├── CustomerAnalysisPage.tsx  # 客户分析（WIP）：总览/客户×拜访交叉/词云/躺尸卡死/机会地图
 │   │   │   ├── CustomersPage.tsx         # 客户库列表（admin-only，Semi，白底）：搜索/筛选/分页 + CRM 快照日期
 │   │   │   ├── CustomerDetailPage.tsx    # 客户判断详情（admin-only）：左侧关键判断/跟进×拜访×订单链路/动态时间线，右侧 Basic Info/联系人/原始 CRM 字段
-│   │   │   ├── OrdersPage.tsx            # 订单执行列表（admin-only，Semi 白底）：筛选/分页/导出 Excel（给财务的入口）
-│   │   │   ├── OrderDetailPage.tsx       # 订单执行详情（admin-only）：仿钉钉表单字段顺序展示 + 产品明细 + ERP 里程碑 + 审批操作时间线
+│   │   │   ├── OrdersPage.tsx            # 订单执行列表（admin-only，Semi 白底）：审批编号第一列（主题色可点击）开 SideSheet 抽屉详情；筛选/分页/导出 Excel
+│   │   │   ├── OrderDetailPage.tsx       # 订单执行独立详情页（admin-only）：薄壳，内容复用 components/oa/OrderDetailView（总结性字段 + 按钉钉原表单顺序的表单内容 + 需求产品子表 + 审批记录）
 │   │   │   └── MapPage.tsx
 │   │   └── components/         # 可复用组件
 │   │       ├── ErrorBoundary.tsx
@@ -509,9 +509,9 @@ AMAP_KEY=xxx docker-compose -f docker-compose.ghcr.yml up -d
 | POST | `/crm-analytics/digest/send` | 手动触发 CRM 周报推送（仅 admin），接收人由 `CRM_DIGEST_RECIPIENTS` 配置，返回接收人/成功解析/解析失败列表；未配置时 skipped=true 不发送 |
 | GET | `/crm-customers` | 客户库列表（仅 admin）：keyword/customer_type/pool/owner/stage 筛选 + 分页，返回 list/total/snapshot_date/owner_options/stage_options |
 | GET | `/crm-customers/:id` | 客户判断详情（仅 admin）：customer 全字段（含 extra）+ contacts + follow_records + visits（归并匹配的实际拜访）+ insights 信号 + `orders: []`/`orders_status: "pending_oa_sync"`（OA 订单预留，无假数据） |
-| GET | `/oa-orders` | 订单执行列表（仅 admin）：keyword/order_type/oa_status/match_status/delivery_status/start/end 筛选 + 分页，customer_name 取 CRM 匹配名兜底表单原文 |
-| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行）：含客户名称/匹配状态/合同号/产品明细/交付状态，交付状态使用「交付资料较完整（待核实）」等保守文案 |
-| GET | `/oa-orders/:id` | 订单执行详情（仅 admin）：订单全字段 + oa_order_items 产品明细 + oa_order_events 操作时间线 + milestones 里程碑 |
+| GET | `/oa-orders` | 订单执行列表（仅 admin，纯展示）：keyword/order_type/oa_status/start/end 筛选 + 分页，字段为钉钉表单原文 |
+| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行）：列与钉钉原表单字段一致（审批编号/订单类型/客户名称/代理商/合同号/签约主体/厂区区域/需求类型/拆模块/需求产品/订单备注/代理商发货进度/收货地址/物流/安装负责人/交付日期/交付服务说明/审批状态结果/申请人/创建完结时间），无分析产物 |
+| GET | `/oa-orders/:id` | 订单执行详情（仅 admin）：订单全字段 + oa_order_items 产品明细 + oa_order_events 审批记录时间线（milestones/match 字段保留在库里但页面不展示） |
 
 ### CRM 交叉匹配口径（cross / stuck 共用）
 

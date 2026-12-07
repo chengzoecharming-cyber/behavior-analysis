@@ -1223,26 +1223,20 @@ export interface OaOrderListItem {
   business_id: string | null;
   order_type: "direct" | "agent";
   customer_name: string | null;
-  customer_match_status: string;
   agent_name: string | null;
   contract_nos: string[];
   contract_entity: string | null;
   oa_status: string;
   oa_result: string | null;
-  delivery_status: string;
   originator_name: string | null;
   oa_create_time: string | null;
   oa_finish_time: string | null;
-  item_count: number;
-  total_quantity: number | null;
 }
 
 export interface OaOrderListQuery {
   keyword?: string;
   order_type?: "direct" | "agent" | "";
   oa_status?: string;
-  match_status?: string;
-  delivery_status?: string;
   start?: string;
   end?: string;
   page: number;
@@ -1254,8 +1248,6 @@ function buildOaOrderParams(q: Omit<OaOrderListQuery, "page" | "pageSize">) {
     keyword: q.keyword || undefined,
     order_type: q.order_type || undefined,
     oa_status: q.oa_status || undefined,
-    match_status: q.match_status || undefined,
-    delivery_status: q.delivery_status || undefined,
     start: q.start || undefined,
     end: q.end || undefined,
   };
@@ -1303,21 +1295,15 @@ export interface OaOrderEventRow {
   operator_userid: string | null;
   operation_time: string | null;
   remark: string | null;
-  milestone: string | null;
-  confidence: string | null;
 }
 
 export interface OaOrderDetail {
   order: Record<string, any> & {
     id: number;
     order_type: "direct" | "agent";
-    customer_name_resolved: string | null;
-    crm_customer_name: string | null;
-    crm_follow_status: string | null;
   };
   items: OaOrderItemRow[];
   events: OaOrderEventRow[];
-  milestones: any;
 }
 
 export async function fetchOaOrderDetail(id: number): Promise<OaOrderDetail> {
