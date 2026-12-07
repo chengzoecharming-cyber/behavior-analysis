@@ -20,6 +20,8 @@ const UsersPage = lazy(() => import("./pages/UsersPage"));
 const CustomerAnalysisPage = lazy(() => import("./pages/CustomerAnalysisPage"));
 const CustomersPage = lazy(() => import("./pages/CustomersPage"));
 const CustomerDetailPage = lazy(() => import("./pages/CustomerDetailPage"));
+const OrdersPage = lazy(() => import("./pages/OrdersPage"));
+const OrderDetailPage = lazy(() => import("./pages/OrderDetailPage"));
 import { fetchCurrentUser, logoutApi, AuthUser } from "./api";
 import AppShell from "./components/layout/AppShell";
 
@@ -129,6 +131,9 @@ function App() {
           {/* 客户库：第一版仅 admin（含联系人等敏感信息），非 admin 直访跳回首页 */}
           <Route path="/customers" element={currentUser.role === "admin" ? <CustomersPage /> : <Navigate to="/" replace />} />
           <Route path="/customers/:id" element={currentUser.role === "admin" ? <CustomerDetailPage /> : <Navigate to="/" replace />} />
+          {/* 订单执行：只读展示，admin-only（含合同/客户等敏感信息） */}
+          <Route path="/orders" element={currentUser.role === "admin" ? <OrdersPage /> : <Navigate to="/" replace />} />
+          <Route path="/orders/:id" element={currentUser.role === "admin" ? <OrderDetailPage /> : <Navigate to="/" replace />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/feedback" element={<FeedbackPage />} />
           <Route path="/login" element={<LoginPage />} />

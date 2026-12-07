@@ -11,6 +11,7 @@ import {
   MessageSquareText,
   Users,
   Building2,
+  ClipboardList,
   LogOut,
   History,
   PanelLeftClose,
@@ -36,6 +37,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { path: "/console", label: "外勤分析", icon: MapPin },
   { path: "/customer-analysis", label: "客户分析", icon: Users },
   { path: "/customers", label: "客户库", icon: Building2, roles: ["admin"] },
+  { path: "/orders", label: "订单执行", icon: ClipboardList, roles: ["admin"] },
 ];
 
 /** 系统管理分组（低权重，导航区底部） */
@@ -55,6 +57,7 @@ const PAGE_META: PageMeta[] = [
   { path: "/console", title: "外勤分析" },
   { path: "/customer-analysis", title: "客户分析" },
   { path: "/customers", title: "客户库" },
+  { path: "/orders", title: "订单执行" },
   { path: "/sync", title: "数据同步" },
   { path: "/rules", title: "规则配置" },
   { path: "/sync-center", title: "数据同步中心" },

@@ -1213,3 +1213,114 @@ export async function fetchCrmCustomerDetail(id: string): Promise<CrmCustomerDet
   const res = await api.get(`/crm-customers/${encodeURIComponent(id)}`);
   return res.data;
 }
+
+
+// ============ OA 订单执行单（/oa-orders，只读展示，admin-only）============
+
+export interface OaOrderListItem {
+  id: number;
+  process_instance_id: string;
+  business_id: string | null;
+  order_type: "direct" | "agent";
+  customer_name: string | null;
+  customer_match_status: string;
+  agent_name: string | null;
+  contract_nos: string[];
+  contract_entity: string | null;
+  oa_status: string;
+  oa_result: string | null;
+  delivery_status: string;
+  originator_name: string | null;
+  oa_create_time: string | null;
+  oa_finish_time: string | null;
+  item_count: number;
+  total_quantity: number | null;
+}
+
+export interface OaOrderListQuery {
+  keyword?: string;
+  order_type?: "direct" | "agent" | "";
+  oa_status?: string;
+  match_status?: string;
+  delivery_status?: string;
+  start?: string;
+  end?: string;
+  page: number;
+  pageSize: number;
+}
+
+function buildOaOrderParams(q: Omit<OaOrderListQuery, "page" | "pageSize">) {
+  return {
+    keyword: q.keyword || undefined,
+    order_type: q.order_type || undefined,
+    oa_status: q.oa_status || undefined,
+    match_status: q.match_status || undefined,
+    delivery_status: q.delivery_status || undefined,
+    start: q.start || undefined,
+    end: q.end || undefined,
+  };
+}
+
+export async function fetchOaOrders(
+  query: OaOrderListQuery
+): Promise<{ total: number; list: OaOrderListItem[] }> {
+  const res = await api.get("/oa-orders", {
+    params: { ...buildOaOrderParams(query), page: query.page, pageSize: query.pageSize },
+  });
+  return res.data;
+}
+
+/** 导出 Excel：直接触发浏览器下载 */
+export async function downloadOaOrdersExport(
+  query: Omit<OaOrderListQuery, "page" | "pageSize">
+): Promise<void> {
+  const res = await api.get("/oa-orders/export", {
+    params: buildOaOrderParams(query),
+    responseType: "blob",
+  });
+  const url = URL.createObjectURL(res.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `订单执行单_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export interface OaOrderItemRow {
+  row_number: string;
+  product_category: string;
+  product_key: string;
+  quantity: number | null;
+  extra: Record<string, string>;
+}
+
+export interface OaOrderEventRow {
+  node_name: string | null;
+  operation_type: string;
+  operation_result: string | null;
+  operator_userid: string | null;
+  operation_time: string | null;
+  remark: string | null;
+  milestone: string | null;
+  confidence: string | null;
+}
+
+export interface OaOrderDetail {
+  order: Record<string, any> & {
+    id: number;
+    order_type: "direct" | "agent";
+    customer_name_resolved: string | null;
+    crm_customer_name: string | null;
+    crm_follow_status: string | null;
+  };
+  items: OaOrderItemRow[];
+  events: OaOrderEventRow[];
+  milestones: any;
+}
+
+export async function fetchOaOrderDetail(id: number): Promise<OaOrderDetail> {
+  const res = await api.get(`/oa-orders/${id}`);
+  return res.data;
+}
