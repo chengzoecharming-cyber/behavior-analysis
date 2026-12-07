@@ -510,9 +510,10 @@ AMAP_KEY=xxx docker-compose -f docker-compose.ghcr.yml up -d
 | GET | `/crm-customers` | 客户库列表（仅 admin）：keyword/customer_type/pool/owner/stage 筛选 + 分页，返回 list/total/snapshot_date/owner_options/stage_options |
 | GET | `/crm-customers/:id` | 客户判断详情（仅 admin）：customer 全字段（含 extra）+ contacts + follow_records + visits（归并匹配的实际拜访）+ insights 信号 + `orders: []`/`orders_status: "pending_oa_sync"`（OA 订单预留，无假数据） |
 | GET | `/oa-orders` | 订单执行列表（仅 admin，纯展示）：keyword/order_type/oa_status/start/end 筛选 + 分页，字段为钉钉表单原文 |
-| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行）：列对齐钉钉后台导出样式（序号/审批编号/审批结果(同意/拒绝)/审批状态/发起时间/完成时间/发起人UserID/姓名/部门/客户名称/要发货的代理商名称/客户工厂所属地区/签约主体/代理商合同发货进度/合同编号/订单说明/需求类型(选错会耽误执行)/是否去掉4G、WIFI、蓝牙模块/产品分类(换行分隔)/产品数量/收货地址联系人（业务）/物流信息（彭玉林/郭磊）/安装调试交付人员/交付日期/交付服务情况（服务）），无分析产物 |
+| GET | `/oa-orders/export` | 按当前筛选导出 Excel（仅 admin，上限 10000 行；支持 ids=1,2,3 逗号分隔只导出勾选行，未勾选导出全部）：列对齐钉钉后台导出样式（序号/审批编号/审批结果(同意/拒绝)/审批状态/发起时间/完成时间/发起人UserID/姓名/部门/客户名称/要发货的代理商名称/客户工厂所属地区/签约主体/代理商合同发货进度/合同编号/订单说明/需求类型(选错会耽误执行)/是否去掉4G、WIFI、蓝牙模块/产品分类(换行分隔)/产品数量/收货地址联系人（业务）/物流信息（彭玉林/郭磊）/安装调试交付人员/交付日期/交付服务情况（服务）），无分析产物 |
 | GET | `/oa-orders/:id` | 订单执行详情（仅 admin）：订单全字段 + oa_order_items 产品明细 + oa_order_events 审批记录（type_label/result_label 中文化、operator_name 姓名解析、PROCESS_CC 事件带 cc_users 抄送人数组，milestones/match 字段保留在库里但页面不展示） |
 | GET | `/oa-orders/originators` | 申请人级联选项（仅 admin）：申请部门 → 申请人，供列表 Cascader 筛选（originator 精确匹配 originator_name） |
+| GET | `/oa-orders/meta` | 数据覆盖范围（仅 admin）：min_date/max_date/total，供列表页展示「有数据的时间范围」 |
 
 ### CRM 交叉匹配口径（cross / stuck 共用）
 

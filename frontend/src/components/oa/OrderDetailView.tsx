@@ -37,10 +37,10 @@ function nameColor(name: string): string {
   return AVATAR_COLORS[h % AVATAR_COLORS.length];
 }
 
-function NameAvatar({ name, size = 40 }: { name: string; size?: number }) {
+function NameAvatar({ name, size = 32 }: { name: string; size?: number }) {
   const short = name.length > 2 ? name.slice(-2) : name;
   return (
-    <Avatar style={{ backgroundColor: nameColor(name), fontSize: size > 32 ? 14 : 12, width: size, height: size }}>
+    <Avatar style={{ backgroundColor: nameColor(name), fontSize: 12, width: size, height: size }}>
       {short}
     </Avatar>
   );
@@ -53,10 +53,10 @@ function StatusBadge({ result }: { result: string | null }) {
       <span
         style={{
           position: "absolute",
-          right: -2,
-          bottom: -2,
-          width: 18,
-          height: 18,
+          right: -3,
+          bottom: -3,
+          width: 16,
+          height: 16,
           borderRadius: "50%",
           background: "#10b981",
           border: "2px solid #fff",
@@ -75,10 +75,10 @@ function StatusBadge({ result }: { result: string | null }) {
       <span
         style={{
           position: "absolute",
-          right: -2,
-          bottom: -2,
-          width: 18,
-          height: 18,
+          right: -3,
+          bottom: -3,
+          width: 16,
+          height: 16,
           borderRadius: "50%",
           background: "#ef4444",
           border: "2px solid #fff",
@@ -173,13 +173,13 @@ function EventRow({ e }: { e: OaOrderEventRow }) {
   const actor = e.operator_name || "";
   return (
     <div style={{ display: "flex", gap: 12, marginBottom: 28 }}>
-      <div style={{ position: "relative", flexShrink: 0 }}>
+      <div style={{ position: "relative", flexShrink: 0, width: 32, height: 32 }}>
         {isCc ? (
-          <Avatar style={{ backgroundColor: "#3b82f6", width: 40, height: 40 }}>
+          <Avatar style={{ backgroundColor: "#3b82f6", width: 32, height: 32 }}>
             <IconMail />
           </Avatar>
         ) : (
-          <NameAvatar name={actor || "?"} size={40} />
+          <NameAvatar name={actor || "?"} size={32} />
         )}
         <StatusBadge result={e.result_label || (isCc ? "已同意" : null)} />
       </div>
@@ -199,7 +199,7 @@ function EventRow({ e }: { e: OaOrderEventRow }) {
           <div style={{ display: "flex", gap: 12, marginTop: 8, flexWrap: "wrap" }}>
             {e.cc_users.map((u) => (
               <div key={u.userid} style={{ textAlign: "center" }}>
-                <NameAvatar name={u.name} size={32} />
+                <NameAvatar name={u.name} size={28} />
                 <div style={{ fontSize: 12, color: "var(--semi-color-text-2)", marginTop: 2 }}>{u.name}</div>
               </div>
             ))}
@@ -261,25 +261,24 @@ export default function OrderDetailView({ id }: { id: number }) {
 
   return (
     <div style={{ padding: 16, background: "#fff" }}>
-      {/* 总结性字段：常规字号 */}
-      <Card style={{ marginBottom: 16 }}>
-        <div style={{ display: "flex", gap: 24, flexWrap: "wrap", fontSize: 13 }}>
-          <span><Text type="tertiary">审批编号：</Text>{o.business_id || "-"}</span>
-          <span><Text type="tertiary">审批状态：</Text>{renderOaStatus(o.oa_status, o.oa_result)}</span>
-          <span><Text type="tertiary">申请人：</Text>{o.originator_name || "-"}</span>
-          <span><Text type="tertiary">申请部门：</Text>{o.originator_dept || "-"}</span>
-          <span><Text type="tertiary">创建时间：</Text>{fmtTime(o.oa_create_time)}</span>
-          <span><Text type="tertiary">完结时间：</Text>{fmtTime(o.oa_finish_time)}</span>
+      {/* 表单内容：图二样式——灰色小标签在上、黑色值在下，字段名忠于原表单。
+          实例元信息（审批编号/状态/申请人/部门/时间）也作为表单字段展示，不再单独做总览卡 */}
+      <Card title="表单内容" style={{ marginBottom: 16 }}>
+        <FormField label="审批编号">{o.business_id || "-"}</FormField>
+        <div style={{ marginBottom: 24 }}>
+          <div style={{ fontSize: 13, color: "var(--semi-color-text-2)", marginBottom: 6 }}>审批状态</div>
+          {renderOaStatus(o.oa_status, o.oa_result)}
         </div>
-        <div style={{ marginTop: 8 }}>
-          <a href={dingtalkUrl} target="_blank" rel="noreferrer" style={{ color: "var(--semi-color-primary)" }}>
+        <FormField label="申请人">{o.originator_name}</FormField>
+        <FormField label="申请部门">{o.originator_dept}</FormField>
+        <FormField label="创建时间">{fmtTime(o.oa_create_time)}</FormField>
+        <FormField label="完结时间">{fmtTime(o.oa_finish_time)}</FormField>
+        <div style={{ marginBottom: 24 }}>
+          <div style={{ fontSize: 13, color: "var(--semi-color-text-2)", marginBottom: 6 }}>钉钉审批原文</div>
+          <a href={dingtalkUrl} target="_blank" rel="noreferrer" style={{ color: "var(--semi-color-primary)", fontSize: 14 }}>
             在钉钉中打开（可下载附件）→
           </a>
         </div>
-      </Card>
-
-      {/* 表单内容：图二样式——灰色小标签在上、黑色值在下，字段名忠于原表单 */}
-      <Card title="表单内容" style={{ marginBottom: 16 }}>
         <FormField label="客户名称">{o.customer_name_raw}</FormField>
         {o.agent_name_raw && <FormField label="要发货的代理商名称">{o.agent_name_raw}</FormField>}
         <FormField label="合同编号">

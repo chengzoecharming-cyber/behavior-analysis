@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, Input, Select, Spin, Table, Tag, Toast, DatePicker, SideSheet, Cascader } from "@douyinfe/semi-ui";
 import { IconSearch } from "@douyinfe/semi-icons";
-import { fetchOaOrders, downloadOaOrdersExport, fetchOaOrderOriginators, OaOrderListItem } from "../api";
+import { fetchOaOrders, downloadOaOrdersExport, fetchOaOrderOriginators, fetchOaOrderMeta, OaOrderListItem, OaOrderMeta } from "../api";
 import OrderDetailView from "../components/oa/OrderDetailView";
 
 const PAGE_SIZE = 20;
@@ -32,23 +32,6 @@ const fmtDate = (d: Date) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-/** 本周一（与控制台「本周」口径一致：周一 ~ 今天） */
-function mondayOfThisWeek(): Date {
-  const now = new Date();
-  const dow = now.getDay() === 0 ? 7 : now.getDay(); // 周日按 7
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - (dow - 1));
-  return monday;
-}
-
-/** 快捷数据范围：与控制台口径一致（本周/近两周/近三周按周一起算）+ 近 30 天 */
-const RANGE_PRESETS: { label: string; daysBack: number }[] = [
-  { label: "本周", daysBack: 0 },
-  { label: "近两周", daysBack: 7 },
-  { label: "近三周", daysBack: 14 },
-  { label: "近 30 天", daysBack: 29 },
-];
-
 export default function OrdersPage() {
   const [data, setData] = useState<{ total: number; list: OaOrderListItem[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,11 +45,14 @@ export default function OrdersPage() {
   const [dateRange, setDateRange] = useState<[Date | null, Date | null] | null>(null);
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [meta, setMeta] = useState<OaOrderMeta | null>(null);
 
   const start = dateRange?.[0] ? fmtDate(dateRange[0]) : undefined;
   const end = dateRange?.[1] ? fmtDate(dateRange[1]) : undefined;
 
   useEffect(() => {
+    fetchOaOrderMeta().then(setMeta).catch((err) => console.error("加载数据范围失败:", err));
     fetchOaOrderOriginators()
       .then((opts) =>
         setOriginatorOptions(
@@ -110,18 +96,14 @@ export default function OrdersPage() {
     fn();
   };
 
-  const applyRangePreset = (daysBack: number) => {
-    const monday = mondayOfThisWeek();
-    const from = new Date(monday);
-    from.setDate(monday.getDate() - daysBack);
-    const to = new Date();
-    resetPageAnd(() => setDateRange([from, to]));
-  };
-
   const handleExport = async () => {
     setExporting(true);
     try {
-      await downloadOaOrdersExport({ keyword, order_type: orderType, oa_status: oaStatus, originator, start, end });
+      await downloadOaOrdersExport({
+        keyword, order_type: orderType, oa_status: oaStatus, originator, start, end,
+        // 勾选行导出选中；未勾选导出当前筛选全部
+        ids: selectedIds.length ? selectedIds : undefined,
+      });
       Toast.success("导出完成");
     } catch (err) {
       console.error("导出失败:", err);
@@ -255,20 +237,24 @@ export default function OrdersPage() {
             onChange={(v) => resetPageAnd(() => setDateRange(v as any))}
             style={{ width: 240 }}
           />
-          {RANGE_PRESETS.map((p) => (
-            <Button key={p.label} theme="light" onClick={() => applyRangePreset(p.daysBack)}>
-              {p.label}
-            </Button>
-          ))}
           <Button loading={exporting} onClick={handleExport}>
-            导出 Excel
+            {selectedIds.length ? `导出选中（${selectedIds.length}）` : "导出 Excel"}
           </Button>
         </div>
+        {meta?.min_date && (
+          <div style={{ fontSize: 12, color: "var(--semi-color-text-2)", marginBottom: 12 }}>
+            数据覆盖 {meta.min_date} ~ {meta.max_date}（共 {meta.total} 单，钉钉接口上限 365 天）
+          </div>
+        )}
         <Spin spinning={loading}>
           <Table
             columns={columns}
             dataSource={data?.list || []}
             rowKey="id"
+            rowSelection={{
+              selectedRowKeys: selectedIds,
+              onChange: (keys) => setSelectedIds((keys || []) as number[]),
+            }}
             pagination={{
               currentPage: page,
               pageSize: PAGE_SIZE,

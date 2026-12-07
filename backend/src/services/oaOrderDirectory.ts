@@ -14,6 +14,8 @@ export interface OaOrderListQuery {
   oaStatus?: string;
   /** 申请人（originator_name 精确匹配，来自 originators 级联选项） */
   originator?: string;
+  /** 导出时按勾选行过滤（oa_orders.id 数组），空数组 = 不启用 */
+  ids?: number[];
   start?: string; // YYYY-MM-DD，北京时间
   end?: string;
   offset: number;
@@ -46,6 +48,11 @@ function buildWhere(q: Omit<OaOrderListQuery, "offset" | "limit">): WhereClause 
   const params: any[] = [];
   const push = (v: any) => `$${params.push(v)}`;
 
+  // 勾选导出：ids 非空时只取选中行（其他筛选条件仍叠加）
+  if (q.ids && q.ids.length > 0) {
+    params.push(q.ids);
+    sql.push(`o.id = ANY($${params.length}::int[])`);
+  }
   if (q.orderType) sql.push(`o.order_type = ${push(q.orderType)}`);
   if (q.oaStatus) sql.push(`o.oa_status = ${push(q.oaStatus)}`);
   if (q.originator) sql.push(`o.originator_name = ${push(q.originator)}`);
@@ -185,6 +192,17 @@ export async function listOaOrderOriginators() {
     deptMap.get(dept)!.names.push(r.originator_name);
   }
   return [...deptMap.values()];
+}
+
+/** 数据覆盖范围：给列表 DatePicker 展示「有数据的时间范围」 */
+export async function getOaOrderMeta() {
+  const res = await pool.query(
+    `SELECT TO_CHAR((MIN(oa_create_time) AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS min_date,
+            TO_CHAR((MAX(oa_create_time) AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS max_date,
+            COUNT(*)::int AS total
+     FROM oa_orders`
+  );
+  return res.rows[0];
 }
 
 // ============ 导出（对齐钉钉后台导出样式：原表单字段标签，无分析产物）============

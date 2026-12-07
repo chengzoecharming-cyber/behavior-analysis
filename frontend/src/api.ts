@@ -1244,7 +1244,18 @@ export interface OaOrderListQuery {
   pageSize: number;
 }
 
-function buildOaOrderParams(q: Omit<OaOrderListQuery, "page" | "pageSize">) {
+export interface OaOrderExportQuery {
+  keyword?: string;
+  order_type?: "direct" | "agent" | "";
+  oa_status?: string;
+  originator?: string;
+  start?: string;
+  end?: string;
+  /** 勾选导出行（oa_orders.id）；空数组 = 导出全部筛选结果 */
+  ids?: number[];
+}
+
+function buildOaOrderParams(q: Partial<OaOrderListQuery & { ids?: number[] }>) {
   return {
     keyword: q.keyword || undefined,
     order_type: q.order_type || undefined,
@@ -1252,6 +1263,7 @@ function buildOaOrderParams(q: Omit<OaOrderListQuery, "page" | "pageSize">) {
     originator: q.originator || undefined,
     start: q.start || undefined,
     end: q.end || undefined,
+    ids: q.ids && q.ids.length ? q.ids.join(",") : undefined,
   };
 }
 
@@ -1266,7 +1278,7 @@ export async function fetchOaOrders(
 
 /** 导出 Excel：直接触发浏览器下载 */
 export async function downloadOaOrdersExport(
-  query: Omit<OaOrderListQuery, "page" | "pageSize">
+  query: OaOrderExportQuery
 ): Promise<void> {
   const res = await api.get("/oa-orders/export", {
     params: buildOaOrderParams(query),
@@ -1325,5 +1337,17 @@ export interface OaOrderOriginatorOption {
 
 export async function fetchOaOrderOriginators(): Promise<OaOrderOriginatorOption[]> {
   const res = await api.get("/oa-orders/originators");
+  return res.data;
+}
+
+
+export interface OaOrderMeta {
+  min_date: string | null;
+  max_date: string | null;
+  total: number;
+}
+
+export async function fetchOaOrderMeta(): Promise<OaOrderMeta> {
+  const res = await api.get("/oa-orders/meta");
   return res.data;
 }

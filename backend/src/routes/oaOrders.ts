@@ -1,7 +1,7 @@
 import { Router, Response } from "express";
 import * as XLSX from "xlsx";
 import { authMiddleware, AuthRequest, requireRole } from "../services/auth";
-import { listOaOrders, getOaOrderDetail, exportOaOrders, listOaOrderOriginators } from "../services/oaOrderDirectory";
+import { listOaOrders, getOaOrderDetail, exportOaOrders, listOaOrderOriginators, getOaOrderMeta } from "../services/oaOrderDirectory";
 
 const router = Router();
 
@@ -22,6 +22,11 @@ function parseListQuery(req: AuthRequest) {
       | undefined,
     oaStatus: String(req.query.oa_status || "") || undefined,
     originator: String(req.query.originator || "") || undefined,
+    // 勾选导出：ids=1,2,3 逗号分隔；空 = 不启用（导出全部筛选结果）
+    ids: String(req.query.ids || "")
+      .split(",")
+      .map((s) => parseInt(s, 10))
+      .filter((n) => Number.isFinite(n)),
     start: String(req.query.start || "") || undefined,
     end: String(req.query.end || "") || undefined,
     page,
@@ -61,6 +66,16 @@ router.get("/export", authMiddleware, requireRole("admin"), async (req: AuthRequ
   } catch (err) {
     console.error("oa-orders export error:", err);
     res.status(500).json({ error: "Export failed" });
+  }
+});
+
+// GET /oa-orders/meta —— 数据覆盖范围（min/max 创建时间），供 DatePicker 展示
+router.get("/meta", authMiddleware, requireRole("admin"), async (_req: AuthRequest, res: Response) => {
+  try {
+    res.json(await getOaOrderMeta());
+  } catch (err) {
+    console.error("oa-orders meta error:", err);
+    res.status(500).json({ error: "Database error" });
   }
 });
 
